@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>¡Foto Navideña en Realidad Aumentada!</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #fff;
+        }
+
+        #camera-container {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #000;
+        }
+
+        video {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+            z-index: 1;
+        }
+
+        video.rear-camera {
+            transform: scaleX(1);
+        }
+
+        #christmas-frame {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            object-fit: contain;
+            z-index: 10;
+            transition: transform 0.2s ease;
+        }
+
+        #camera-container.landscape-view #christmas-frame {
+            object-fit: cover;
+            transform: scale(1.04);
+        }
+
+        .top-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            padding: 8px 13px;
+            border-radius: 999px;
+            border: 1.5px solid rgba(255, 255, 255, 0.85);
+            background: rgba(15, 23, 42, 0.88);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            z-index: 999999;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        }
+
+        #toggle-orientation-btn {
+            left: max(12px, env(safe-area-inset-left));
+        }
+
+        #switch-camera-btn {
+            right: max(12px, env(safe-area-inset-right));
+        }
+
+        /* Botón de disparo: abajo al centro en vertical */
+        #capture-btn {
+            display: block;
+            position: fixed;
+            bottom: max(20px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            width: 72px; height: 72px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #ff3b30 0%, #b30000 100%);
+            border: 4px solid #fff;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.55);
+            cursor: pointer;
+            z-index: 999999;
+            transition: transform 0.15s ease;
+        }
+        #capture-btn:active {
+            transform: translateX(-50%) scale(0.92);
+        }
+
+        /* En horizontal: mover el botón a un lateral derecho para facilitar la selfie grupal */
+        #camera-container.landscape-view ~ #capture-btn {
+            bottom: auto;
+            left: auto;
+            top: 50%;
+            right: max(18px, env(safe-area-inset-right));
+            transform: translateY(-50%);
+            width: 68px;
+            height: 68px;
+        }
+        #camera-container.landscape-view ~ #capture-btn:active {
+            transform: translateY(-50%) scale(0.92);
+        }
+
+        #preview-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 8, 15, 0.95);
+            z-index: 1000000;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            gap: 16px;
+        }
+
+        #preview-modal.active {
+            display: flex;
+        }
+
+        #preview-image {
+            max-width: 100%;
+            max-height: 70dvh;
+            border-radius: 12px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+            object-fit: contain;
+        }
+
+        .preview-hint {
+            font-size: 12px;
+            color: #cbd5e1;
+            text-align: center;
+            max-width: 340px;
+        }
+
+        .preview-actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .action-btn {
+            padding: 11px 18px;
+            border-radius: 999px;
+            border: none;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        #download-confirm-btn {
+            background: #16a34a;
+            color: #fff;
+        }
+
+        #retake-btn {
+            background: #334155;
+            color: #fff;
+        }
+
+        #output-canvas { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="camera-container">
+        <video id="webcam" autoplay playsinline muted></video>
+        <img id="christmas-frame" src="marco_navideno.png" alt="Marco Navideño">
+    </div>
+
+    <button id="toggle-orientation-btn" class="top-btn" type="button">📐 Horizontal</button>
+    <button id="switch-camera-btn" class="top-btn" type="button">🔄 Cámara</button>
+    <button id="capture-btn" type="button" aria-label="Tomar Foto"></button>
+
+    <div id="preview-modal" role="dialog" aria-modal="true">
+        <img id="preview-image" alt="Vista previa de tu foto navideña">
+        <p class="preview-hint">En iPhone puedes tocar "Guardar / Compartir" o mantener presionada la imagen y elegir "Agregar a Fotos".</p>
+        <div class="preview-actions">
+            <button id="download-confirm-btn" class="action-btn" type="button">⬇️ Guardar / Compartir</button>
+            <button id="retake-btn" class="action-btn" type="button">↩️ Tomar otra</button>
+        </div>
+    </div>
+
+    <canvas id="output-canvas"></canvas>
+
+    <script>
+        const video = document.getElementById('webcam');
+        const cameraContainer = document.getElementById('camera-container');
+        const frame = document.getElementById('christmas-frame');
+        const orientationBtn = document.getElementById('toggle-orientation-btn');
+        const switchBtn = document.getElementById('switch-camera-btn');
+        const captureBtn = document.getElementById('capture-btn');
+        const previewModal = document.getElementById('preview-modal');
+        const previewImage = document.getElementById('preview-image');
+        const downloadConfirmBtn = document.getElementById('download-confirm-btn');
+        const retakeBtn = document.getElementById('retake-btn');
+        const canvas = document.getElementById('output-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const verticalSrc = "marco_navideno.png";
+        const horizontalSrc = "marco_navideno_horizontal.png";
+
+        const frameV = new Image();
+        frameV.crossOrigin = "anonymous";
+        frameV.src = verticalSrc;
+
+        const frameH = new Image();
+        frameH.crossOrigin = "anonymous";
+        frameH.src = horizontalSrc;
+
+        let currentStream = null;
+        let currentFacingMode = "user";
+        let isLandscapeMode = window.matchMedia("(orientation: landscape)").matches;
+        let lastBlob = null;
+        let lastFileName = "";
+        let lastDataUrl = "";
+
+        function applyFrameOrientation(landscape) {
+            isLandscapeMode = landscape;
+            cameraContainer.classList.toggle("landscape-view", isLandscapeMode);
+            frame.src = isLandscapeMode ? horizontalSrc : verticalSrc;
+            orientationBtn.textContent = isLandscapeMode ? "📐 Vertical" : "📐 Horizontal";
+        }
+
+        const landscapeQuery = window.matchMedia("(orientation: landscape)");
+        landscapeQuery.addEventListener("change", (e) => {
+            applyFrameOrientation(e.matches);
+        });
+
+        window.addEventListener("resize", () => {
+            applyFrameOrientation(window.innerWidth > window.innerHeight);
+        });
+
+        orientationBtn.addEventListener("click", () => {
+            applyFrameOrientation(!isLandscapeMode);
+        });
+
+        function stopCurrentStream() {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+                currentStream = null;
+            }
+        }
+
+        async function setupCamera(facingMode = currentFacingMode) {
+            stopCurrentStream();
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: facingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                });
+                currentStream = stream;
+                currentFacingMode = facingMode;
+                video.srcObject = stream;
+                video.classList.toggle('rear-camera', currentFacingMode === "environment");
+                switchBtn.textContent = currentFacingMode === "user" ? "🔄 Trasera" : "🔄 Frontal";
+            } catch (err) {
+                alert("No se pudo acceder o cambiar de cámara. Revisa los permisos.");
+                console.error("Error de cámara:", err);
+            }
+        }
+
+        switchBtn.addEventListener('click', () => {
+            const nextMode = currentFacingMode === "user" ? "environment" : "user";
+            setupCamera(nextMode);
+        });
+
+        async function saveOrSharePhoto() {
+            if (!lastBlob && !lastDataUrl) return;
+
+            const fileName = lastFileName || `Foto_Navidad_${Date.now()}.png`;
+            const file = lastBlob ? new File([lastBlob], fileName, { type: "image/png" }) : null;
+
+            // En iPhone/móviles modernos, navigator.share con archivo permite "Guardar imagen" directamente
+            if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({
+                        files: [file],
+                        title: "Foto Navideña"
+                    });
+                    return;
+                } catch (err) {
+                    if (err && err.name === "AbortError") return;
+                }
+            }
+
+            // Respaldo con Blob URL (más confiable que dataURL en navegadores móviles)
+            if (lastBlob) {
+                const blobUrl = URL.createObjectURL(lastBlob);
+                const link = document.createElement('a');
+                link.download = fileName;
+                link.href = blobUrl;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = lastDataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        captureBtn.addEventListener('click', () => {
+            if (!video.videoWidth || !video.videoHeight) return;
+
+            const outWidth = isLandscapeMode ? 1920 : 1080;
+            const outHeight = isLandscapeMode ? 1080 : 1920;
+
+            canvas.width = outWidth;
+            canvas.height = outHeight;
+
+            let effectiveVideoW = video.videoWidth;
+            let effectiveVideoH = video.videoHeight;
+
+            if (!isLandscapeMode && effectiveVideoW > effectiveVideoH) {
+                effectiveVideoW = Math.round(effectiveVideoH * (outWidth / outHeight));
+            } else if (isLandscapeMode && effectiveVideoH > effectiveVideoW) {
+                effectiveVideoH = Math.round(effectiveVideoW / (outWidth / outHeight));
+            }
+
+            const targetRatio = outWidth / outHeight;
+            let sx = 0, sy = 0, sWidth = effectiveVideoW, sHeight = effectiveVideoH;
+
+            if (effectiveVideoW / effectiveVideoH > targetRatio) {
+                sWidth = effectiveVideoH * targetRatio;
+                sx = (video.videoWidth - sWidth) / 2;
+            } else {
+                sHeight = effectiveVideoW / targetRatio;
+                sy = (video.videoHeight - sHeight) / 2;
+            }
+
+            ctx.save();
+            if (currentFacingMode === "user") {
+                ctx.translate(outWidth, 0);
+                ctx.scale(-1, 1);
+            }
+            ctx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, outWidth, outHeight);
+            ctx.restore();
+
+            const activeFrameImg = isLandscapeMode ? frameH : frameV;
+            ctx.drawImage(activeFrameImg, 0, 0, outWidth, outHeight);
+
+            lastFileName = `Foto_Navidad_${isLandscapeMode ? 'Grupal' : 'Vertical'}_${Date.now()}.png`;
+            lastDataUrl = canvas.toDataURL('image/png');
+            previewImage.src = lastDataUrl;
+
+            canvas.toBlob((blob) => {
+                lastBlob = blob;
+            }, "image/png");
+
+            previewModal.classList.add('active');
+        });
+
+        downloadConfirmBtn.addEventListener('click', saveOrSharePhoto);
+
+        retakeBtn.addEventListener('click', () => {
+            previewModal.classList.remove('active');
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            applyFrameOrientation(window.innerWidth > window.innerHeight);
+            setupCamera("user");
+        });
+    </script>
+</body>
+</html>
